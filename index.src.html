@@ -1,0 +1,384 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Touch Base Tool</title>
+<style>
+  :root{ --blue:#0b5cad; }
+  *{ box-sizing:border-box; }
+  body{ margin:0; background:#d5d9de; font-family:Arial, Helvetica, sans-serif; font-size:14px; color:#000; }
+  input[name="mode"]{ position:absolute; opacity:0; pointer-events:none; }
+
+  /* ---------- toolbar (not printed) ---------- */
+  .bar{ position:sticky; top:0; z-index:5; background:var(--blue); color:#fff; display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px 14px; padding:8px 14px; box-shadow:0 2px 6px rgba(0,0,0,.3); }
+  .brand{ font-weight:bold; font-size:16px; letter-spacing:.04em; }
+  .tabs{ display:flex; gap:6px; flex-wrap:wrap; }
+  .tabs label{ padding:7px 13px; border:1px solid #fff; border-radius:2px; cursor:pointer; font-weight:bold; font-size:13px; user-select:none; }
+  #mode-informal:checked ~ .bar .tabs label[for="mode-informal"],
+  #mode-formal:checked ~ .bar .tabs label[for="mode-formal"],
+  #mode-rtw:checked ~ .bar .tabs label[for="mode-rtw"]{ background:#fff; color:var(--blue); }
+  input[name="mode"]:focus-visible ~ .bar .tabs{ outline:2px solid #fff; outline-offset:3px; }
+  .actions{ display:flex; align-items:center; gap:8px; flex-wrap:wrap; }
+  #status{ font-size:12px; max-width:260px; }
+  .bar button{ font:bold 13px Arial, sans-serif; padding:8px 16px; border-radius:2px; cursor:pointer; border:1px solid #fff; }
+  button.ghost{ background:transparent; color:#fff; }
+  button.send{ background:#fff; color:var(--blue); }
+  .bar button:disabled{ opacity:.6; cursor:default; }
+
+  /* ---------- the sheet ---------- */
+  .paper{ width:210mm; max-width:100%; margin:18px auto 40px; background:#fff; box-shadow:0 2px 14px rgba(0,0,0,.3); }
+  table.page{ width:100%; border-collapse:collapse; }
+  table.page > thead > tr > td, table.page > tfoot > tr > td{ padding:0; border:none; }
+  img.band{ display:block; width:100%; }
+  td.body{ padding:6px 14mm 10px; vertical-align:top; }
+  h1{ text-align:center; font-size:19px; margin:18px 0 14px; }
+  h2{ font-size:16px; margin:18px 0 8px; page-break-after:avoid; break-after:avoid; }
+  ul.intro{ margin:0 0 10px; padding-left:20px; text-align:justify; }
+  ul.intro li{ margin-bottom:6px; }
+  p.lead{ margin:0 0 12px; }
+  p.stmt{ font-weight:bold; margin:6px 0 12px; }
+  p.note{ font-size:12.5px; margin:12px 0; }
+
+  table.grid{ width:100%; border-collapse:collapse; margin-bottom:12px; }
+  table.grid td{ border:1px solid #000; padding:6px 8px; vertical-align:top; }
+  table.grid tr{ page-break-inside:avoid; }
+  td.lbl{ width:46%; }
+  table.yn{ table-layout:fixed; }
+  table.yn td.lbl{ width:auto; }
+  td.tick{ width:54px; text-align:center; font-weight:bold; cursor:pointer; user-select:none; vertical-align:middle; }
+  td.tickhead{ width:54px; text-align:center; font-size:12px; }
+  td.span{ font-size:12.5px; }
+  table.box{ page-break-inside:avoid; }
+  .q{ margin-bottom:6px; }
+
+  .grid input[type="text"], .grid input[type="date"], .grid select{ width:100%; border:none; background:transparent; font:inherit; color:#000; padding:0; }
+  .grid input:focus, .grid select:focus, .grid textarea:focus{ outline:2px solid #7fb2ec; outline-offset:2px; }
+  .grid textarea{ width:100%; border:none; background:transparent; resize:none; overflow:hidden; font:inherit; color:#000; min-height:78px; padding:0; display:block; }
+  table.smart{ width:100%; border-collapse:collapse; margin-top:4px; }
+  table.smart td{ border:none; border-top:1px dotted #777; padding:5px 0; }
+  table.smart td.k{ width:110px; font-weight:bold; }
+  td.sig{ height:44px; }
+  .privacy{ font-size:12px; color:#8a1f11; border:1px solid #8a1f11; padding:7px 10px; margin-bottom:12px; }
+
+  .hide{ display:none !important; }
+
+  @media (max-width:640px){
+    td.body{ padding:4px 12px 10px; }
+    h1{ font-size:17px; }
+    td.lbl{ width:44%; }
+    .paper{ margin:10px 0 30px; }
+  }
+
+  /* ---------- printing ---------- */
+  @page{ size:A4; margin:0; }
+  @media print{
+    body{ background:#fff; font-size:10.5pt; }
+    .bar{ display:none; }
+    .paper{ margin:0; width:auto; box-shadow:none; }
+    td.body{ padding:2mm 18mm; }
+    .grid input:focus, .grid select:focus, .grid textarea:focus{ outline:none; }
+    .grid textarea{ min-height:19mm; }
+    h1{ font-size:15pt; margin:4mm 0 3mm; }
+    h2{ font-size:13pt; margin:4mm 0 2mm; }
+    table.grid{ margin-bottom:4mm; }
+    table.grid td{ padding:1.6mm 3mm; }
+    td.sig{ height:10mm; }
+    input[type="date"]::-webkit-calendar-picker-indicator{ display:none; }
+  }
+</style>
+</head>
+<body>
+
+<input type="radio" name="mode" id="mode-informal" checked>
+<input type="radio" name="mode" id="mode-formal">
+<input type="radio" name="mode" id="mode-rtw">
+
+<div class="bar">
+  <div class="brand">Touch Base</div>
+  <div class="tabs">
+    <label for="mode-informal">Informal chat</label>
+    <label for="mode-formal">Formal review</label>
+    <label for="mode-rtw">Return to work</label>
+  </div>
+  <div class="actions">
+    <span id="status"></span>
+    <button class="ghost" type="button" id="print-btn">Print</button>
+    <button class="send" type="button" id="send-btn">Send report</button>
+  </div>
+</div>
+
+<div class="paper">
+<table class="page">
+<thead><tr><td><img class="band" alt="WIOSS Witron On Site Services" src="data:image/jpeg;base64,__HDR__"></td></tr></thead>
+<tfoot><tr><td><img class="band" alt="WIOSS company details" src="data:image/jpeg;base64,__FTR__"></td></tr></tfoot>
+<tbody><tr><td class="body">
+
+  <h1 id="title">Touch Base 1-1 Record (Informal Chat) - Confidential</h1>
+
+  <!-- ===================== INFORMAL / FORMAL ===================== -->
+  <div id="m-tb">
+    <h2>Section 1</h2>
+    <table class="grid">
+      <tr><td class="lbl">Name of Manager</td><td><input type="text" id="f-manager"></td></tr>
+      <tr><td class="lbl">Name of Technician</td><td><input type="text" id="f-tech"></td></tr>
+      <tr><td class="lbl">Shift</td><td><input type="text" id="f-shift" placeholder="e.g. Days, Team 2"></td></tr>
+      <tr><td class="lbl">Position</td><td><input type="text" id="f-position" placeholder="e.g. Maintenance Technician"></td></tr>
+      <tr><td class="lbl">Site</td><td><input type="text" id="f-site" value="Omega site"></td></tr>
+      <tr><td class="lbl">Reference</td><td><input type="text" id="f-ref" placeholder="optional"></td></tr>
+      <tr><td class="lbl">Date of record</td><td><input type="date" id="f-date"></td></tr>
+      <tr class="formal-only hide"><td class="lbl">Next 1-1 due by</td><td id="next-due"></td></tr>
+    </table>
+
+    <h2>Section 2</h2>
+    <table class="grid box"><tr><td><div class="q">Previous 1-1 summary:</div><textarea id="f-previous"></textarea></td></tr></table>
+    <table class="grid box"><tr><td><div class="q">Current concerns, goals, achievements:</div><textarea id="f-concerns"></textarea></td></tr></table>
+    <table class="grid box"><tr><td>
+      <div class="q">Action points:</div>
+      <div class="informal-only"><textarea id="f-action-freeform"></textarea></div>
+      <table class="smart formal-only hide">
+        <tr><td class="k">Specific</td><td><input type="text" id="f-smart-s" placeholder="What exactly needs to happen"></td></tr>
+        <tr><td class="k">Measurable</td><td><input type="text" id="f-smart-m" placeholder="How you will know it is done"></td></tr>
+        <tr><td class="k">Achievable</td><td><input type="text" id="f-smart-a" placeholder="Is this realistic given the shift"></td></tr>
+        <tr><td class="k">Relevant</td><td><input type="text" id="f-smart-r" placeholder="Why it matters right now"></td></tr>
+        <tr><td class="k">Time-bound</td><td><input type="text" id="f-smart-t" placeholder="Target date"></td></tr>
+      </table>
+    </td></tr></table>
+    <table class="grid box"><tr><td><div class="q">Closing comments / any other business:</div><textarea id="f-closing"></textarea></td></tr></table>
+    <table class="grid box"><tr><td><div class="q">Manager's comments:</div><textarea id="f-manager-comments"></textarea></td></tr></table>
+  </div>
+
+  <!-- ===================== RETURN TO WORK ===================== -->
+  <div id="m-rtw" class="hide">
+    <div class="privacy">Do not record any diagnosis or medical detail beyond what the employee chooses to share. This form is emailed to you as a PDF and is not stored by this tool.</div>
+    <h2>Section 1</h2>
+    <ul class="intro">
+      <li>Whenever an employee returns to work following sickness absence, their Line Manager will conduct a return-to-work meeting. This meeting should be carried out on the first day of return and, if possible, before an employee commences their duties. Where it is not possible to hold a return-to-work meeting in person, the Line Manager will contact the employee by Teams or telephone.</li>
+      <li>The purpose of the meeting is to welcome the employee back to work, ensure that they are well enough to be back at work, and ask if there is a need to make any temporary adjustments. This meeting is also an opportunity to discuss levels of absence and any underlying reasons.</li>
+    </ul>
+    <p class="lead">This section to be completed by the line manager in discussion with the Employee for <b>every</b> period of absence, and forwarded to the HR Department, UK.</p>
+
+    <table class="grid">
+      <tr><td class="lbl">Name of Employee</td><td><input type="text" id="r-employee"></td></tr>
+      <tr><td class="lbl">Employee Staff Number</td><td><input type="text" id="r-staff"></td></tr>
+      <tr><td class="lbl">First day of absence</td><td><input type="date" id="r-first"></td></tr>
+      <tr><td class="lbl">Last day of absence</td><td><input type="date" id="r-last"></td></tr>
+      <tr><td class="lbl">Length of absence in shifts</td><td><input type="text" id="r-shifts"></td></tr>
+      <tr><td class="lbl">If part shift, number of hours worked</td><td><input type="text" id="r-hours"></td></tr>
+      <tr><td class="lbl">Return to work date</td><td><input type="date" id="r-return"></td></tr>
+      <tr><td class="lbl">Reason for Absence</td><td><textarea id="r-reason" style="min-height:54px;"></textarea></td></tr>
+    </table>
+
+    <table class="grid yn">
+      <tr><td class="lbl"></td><td class="tickhead">Yes</td><td class="tickhead">No</td></tr>
+      <tr class="ynrow" id="q-procedure"><td class="lbl">Has the Employee followed the correct absence reporting procedure</td><td class="tick" data-v="Yes"></td><td class="tick" data-v="No"></td></tr>
+      <tr class="ynrow" id="q-selfcert"><td class="lbl">Has a Self-Certification Form been completed</td><td class="tick" data-v="Yes"></td><td class="tick" data-v="No"></td></tr>
+      <tr class="ynrow" id="q-doctor"><td class="lbl">Has Employee consulted their doctor or attended hospital</td><td class="tick" data-v="Yes"></td><td class="tick" data-v="No"></td></tr>
+      <tr class="ynrow" id="q-injury"><td class="lbl">Is absence due to an injury at work</td><td class="tick" data-v="Yes"></td><td class="tick" data-v="No"></td></tr>
+      <tr class="ynrow" id="q-accident"><td class="lbl">If the accident was at work, has an accident form been completed</td><td class="tick" data-v="Yes"></td><td class="tick" data-v="No"></td></tr>
+      <tr class="ynrow" id="q-medication"><td class="lbl">Is the employee on any medication that could impair their ability to carry out their normal duties</td><td class="tick" data-v="Yes"></td><td class="tick" data-v="No"></td></tr>
+      <tr><td colspan="3" class="span">Where medication has been prescribed that could impair ability to carry out their normal duties, please advise them to request a medication advice form from HR Department, UK</td></tr>
+    </table>
+
+    <table class="grid">
+      <tr><td class="lbl">Date of Return to Work Interview</td><td><input type="date" id="r-interview"></td></tr>
+    </table>
+
+    <h2>Section 2</h2>
+    <table class="grid box"><tr><td><div class="q">Is any support required; are there ongoing issues; are any reasonable adjustments required to enable them to attend work; will there be a need for any follow-up treatment or appointments; has medication been prescribed which may affect their ability to work safely:</div><textarea id="r-support"></textarea></td></tr></table>
+    <table class="grid box"><tr><td><div class="q">Summary of the key points discussed (is employee fully recovered and ready to return to work):</div><textarea id="r-summary"></textarea></td></tr></table>
+    <table class="grid box"><tr><td><div class="q">Has the Employee's sickness record been discussed? Have they reached any 'trigger points' (eg short term absence is 3 occasions in a 6-month rolling period or 6 occasions in a 12-month rolling period; long term absence is any period that lasts for 2 continuous weeks or more)</div><textarea id="r-record"></textarea></td></tr></table>
+    <table class="grid box"><tr><td><div class="q">Agreed actions and date for review:</div><textarea id="r-actions"></textarea></td></tr></table>
+
+    <p class="stmt">I understand that this information will be used for the purpose of recording and monitoring sickness and absence</p>
+
+    <table class="grid">
+      <tr><td>Manager Name: <input type="text" id="r-manager" style="width:62%;"></td><td>Employee Name: <span id="r-employee-mirror"></span></td></tr>
+      <tr><td class="sig">Signature:</td><td class="sig">Signature:</td></tr>
+      <tr><td class="sig">Date:</td><td class="sig">Date:</td></tr>
+    </table>
+
+    <table class="grid yn">
+      <tr class="ynrow" id="r-fitnote"><td class="lbl"><b>Fit Note required (absences longer than 7 days)?</b></td><td class="tick" data-v="Yes"></td><td class="tick" data-v="No"></td></tr>
+    </table>
+    <p class="note">Please ensure the completed form, together with the Self-Certification form is sent to the HR Department, UK promptly to avoid delays in recording sickness, which may affect salary.</p>
+  </div>
+
+</td></tr></tbody>
+</table>
+</div>
+
+<script>
+  var formal = document.getElementById('mode-formal');
+  var informal = document.getElementById('mode-informal');
+  var rtw = document.getElementById('mode-rtw');
+  var titleEl = document.getElementById('title');
+  var statusEl = document.getElementById('status');
+  var sendBtn = document.getElementById('send-btn');
+
+  function currentMode(){ return rtw.checked ? 'rtw' : (formal.checked ? 'formal' : 'informal'); }
+  function val(id){ return document.getElementById(id).value; }
+  function show(selector, on){
+    var els = document.querySelectorAll(selector);
+    for (var i = 0; i < els.length; i++) { els[i].classList.toggle('hide', !on); }
+  }
+
+  function isoToday(){
+    var d = new Date();
+    var m = String(d.getMonth() + 1); if (m.length < 2) m = '0' + m;
+    var day = String(d.getDate()); if (day.length < 2) day = '0' + day;
+    return d.getFullYear() + '-' + m + '-' + day;
+  }
+  function nextDueText(){
+    var months = ['January','February','March','April','May','June','July','August','September','October','November','December'];
+    var d = new Date(); d.setMonth(d.getMonth() + 6);
+    return d.getDate() + ' ' + months[d.getMonth()] + ' ' + d.getFullYear();
+  }
+  document.getElementById('f-date').value = isoToday();
+  document.getElementById('next-due').textContent = nextDueText();
+
+  function grow(el){ el.style.height = 'auto'; el.style.height = Math.max(el.scrollHeight, 40) + 'px'; }
+  function growAll(){
+    var t = document.querySelectorAll('textarea');
+    for (var i = 0; i < t.length; i++) { if (t[i].offsetParent !== null) grow(t[i]); }
+  }
+  document.addEventListener('input', function (e) {
+    if (e.target.tagName === 'TEXTAREA') grow(e.target);
+    if (e.target.id === 'r-employee') document.getElementById('r-employee-mirror').textContent = e.target.value;
+  });
+
+  function applyMode(){
+    var m = currentMode();
+    show('#m-tb', m !== 'rtw');
+    show('#m-rtw', m === 'rtw');
+    show('.formal-only', m === 'formal');
+    show('.informal-only', m === 'informal');
+    if (m === 'rtw') titleEl.textContent = 'Return to Work Interview - Confidential';
+    else titleEl.textContent = 'Touch Base 1-1 Record (' + (m === 'formal' ? 'Formal Review' : 'Informal Chat') + ') - Confidential';
+    growAll();
+  }
+  informal.addEventListener('change', applyMode);
+  formal.addEventListener('change', applyMode);
+  rtw.addEventListener('change', applyMode);
+  applyMode();
+
+  // Yes / No tick boxes: click to tick, click again to clear
+  document.addEventListener('click', function (e) {
+    var cell = e.target.closest ? e.target.closest('td.tick') : null;
+    if (!cell) return;
+    var wasOn = cell.classList.contains('on');
+    var cells = cell.parentNode.querySelectorAll('td.tick');
+    for (var i = 0; i < cells.length; i++) { cells[i].classList.remove('on'); cells[i].textContent = ''; }
+    if (!wasOn) { cell.classList.add('on'); cell.textContent = 'X'; }
+  });
+  function yn(id){
+    var on = document.querySelector('#' + id + ' td.tick.on');
+    return on ? on.getAttribute('data-v') : '';
+  }
+
+  document.getElementById('print-btn').addEventListener('click', function () { growAll(); window.print(); });
+
+  // Worker endpoint - update this if the Worker's URL ever changes
+  var WORKER_URL = "https://silent-salad-b14b.daz8000.workers.dev";
+
+  sendBtn.addEventListener('click', async function () {
+    var mode = currentMode();
+
+    if (mode === 'rtw' && (!val('r-employee') || !val('r-first') || !val('r-return'))) {
+      statusEl.textContent = 'Please enter the employee name, first day of absence and return to work date.';
+      return;
+    }
+
+    sendBtn.disabled = true;
+    sendBtn.textContent = 'Sending...';
+    statusEl.textContent = 'Checking who is logged in...';
+
+    var managerEmail = null;
+    try {
+      var identityRes = await fetch('/cdn-cgi/access/get-identity', { credentials: 'include' });
+      if (identityRes.ok) {
+        var identity = await identityRes.json();
+        managerEmail = identity.email || null;
+      }
+    } catch (idErr) {
+      console.log('Could not fetch Access identity:', idErr);
+    }
+
+    var payload;
+    if (mode === 'rtw') {
+      payload = {
+        mode: mode,
+        managerEmail: managerEmail,
+        manager: val('r-manager'),
+        technician: val('r-employee'),
+        staffNumber: val('r-staff'),
+        firstDay: val('r-first'),
+        lastDay: val('r-last'),
+        shiftsLength: val('r-shifts'),
+        partShiftHours: val('r-hours'),
+        returnDate: val('r-return'),
+        interviewDate: val('r-interview'),
+        reason: val('r-reason'),
+        qProcedure: yn('q-procedure'),
+        qSelfCert: yn('q-selfcert'),
+        qDoctor: yn('q-doctor'),
+        qInjury: yn('q-injury'),
+        qAccidentForm: yn('q-accident'),
+        qMedication: yn('q-medication'),
+        fitNoteRequired: yn('r-fitnote'),
+        support: val('r-support'),
+        summary: val('r-summary'),
+        sicknessRecord: val('r-record'),
+        actions: val('r-actions')
+      };
+    } else {
+      payload = {
+        mode: mode,
+        managerEmail: managerEmail,
+        reference: val('f-ref'),
+        site: val('f-site'),
+        recordDate: val('f-date'),
+        manager: val('f-manager'),
+        technician: val('f-tech'),
+        shift: val('f-shift'),
+        position: val('f-position'),
+        previousSummary: val('f-previous'),
+        concerns: val('f-concerns'),
+        actionPoints: (mode === 'formal')
+          ? {
+              specific: val('f-smart-s'),
+              measurable: val('f-smart-m'),
+              achievable: val('f-smart-a'),
+              relevant: val('f-smart-r'),
+              timeBound: val('f-smart-t')
+            }
+          : val('f-action-freeform'),
+        closingComments: val('f-closing'),
+        managerComments: val('f-manager-comments')
+      };
+    }
+
+    statusEl.textContent = 'Sending to the Worker...';
+
+    try {
+      var res = await fetch(WORKER_URL, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+
+      if (!res.ok) throw new Error('Worker responded with status ' + res.status);
+
+      await res.json();
+      sendBtn.textContent = 'Sent';
+      statusEl.textContent = 'Report sent. Check your inbox for the PDF.';
+    } catch (err) {
+      sendBtn.textContent = 'Send report';
+      sendBtn.disabled = false;
+      statusEl.textContent = 'Something went wrong: ' + err.message;
+    }
+  });
+</script>
+
+</body>
+</html>
